@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 1: data, network, energy and backpropagation reference.
+Step 2: exact PC anchor, checked against backpropagation.
 
 ## References
 

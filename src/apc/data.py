@@ -5,6 +5,7 @@ Spec decisions (Section 7):
     images with split seed 2026.
   * Pixels scaled to [0, 1] and flattened to 784 values.
   * Batch order for run seed s comes from a generator seeded with 1000 + s.
+  * Probe and check batches are drawn from the training split with seed 7.
   * The 10,000 test images are used once, at the final evaluation (13.3).
 """
 
@@ -18,7 +19,7 @@ import torch
 SPLIT_SEED = 2026
 N_VAL = 5000
 BATCH_SEED_OFFSET = 1000
-
+CHECK_SEED = 7
 
 @dataclass
 class Split:
@@ -94,3 +95,13 @@ class BatchStream:
         idx = self._perm[self._pos:self._pos + self.batch_size]
         self._pos += self.batch_size
         return self.split.x[idx], self.split.y[idx]
+
+    
+
+def fixed_batches(split: Split, n_batches: int = 10, batch_size: int = 128,
+                  seed: int = CHECK_SEED) -> list[tuple[torch.Tensor, torch.Tensor]]:
+    """The fixed batches used by the equivalence and identity checks (Section 9.3)."""
+    gen = torch.Generator().manual_seed(seed)
+    perm = torch.randperm(len(split), generator=gen)[: n_batches * batch_size]
+    perm = perm.to(split.x.device)
+    return [(split.x[idx], split.y[idx]) for idx in perm.split(batch_size)]

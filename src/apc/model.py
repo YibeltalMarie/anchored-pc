@@ -113,3 +113,18 @@ def energy_weight_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tenso
     E = energy_per_image(leaves, x, hidden, y, lam).mean()
     flat = [t for pair in leaves for t in pair]
     return _pairs(torch.autograd.grad(E, flat))
+
+
+
+def energy_activity_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
+                         y: torch.Tensor, lam: float) -> list[torch.Tensor]:
+    """Gradient of each image's own energy with respect to its hidden activities.
+
+    The weights are held fixed. Summing the per image energies gives each
+    image the full gradient of its own energy, because no image's energy
+    depends on another image's activities (the batch convention above).
+    """
+    hidden = [z.detach().requires_grad_(True) for z in hidden]
+    fixed = [(W.detach(), b.detach()) for W, b in params]
+    E = energy_per_image(fixed, x, hidden, y, lam).sum()
+    return list(torch.autograd.grad(E, hidden))
