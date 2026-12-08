@@ -8,8 +8,7 @@ version = "0.1.0"
 description = "Anchored predictive coding on MNIST"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["torch", "numpy", "pyyaml"]
-
+dependencies = ["torch", "torchvision", "numpy", "pyyaml"]
 [project.optional-dependencies]
 dev = ["pytest"]
 

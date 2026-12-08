@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 0: project setup.
+Step 1: data, network, energy and backpropagation reference.
 
 ## References
 
