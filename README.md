@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 3: standard PC inference and the convergence checks.
+Step 4: weak nudge PC.
 
 ## References
 
