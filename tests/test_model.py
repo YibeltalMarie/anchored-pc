@@ -105,3 +105,11 @@ def test_bp_gradient_matches_finite_differences():
         return bp.loss(pairs, x, y)
 
     assert torch.autograd.gradcheck(f, tuple(flat), eps=1e-6, atol=1e-8, rtol=1e-6)
+
+
+
+
+def test_default_activation_is_tanh():
+    """Spec Section 7.1 fixes tanh; this fails if the default changes by mistake."""
+    from apc import model
+    assert model.ACTIVATION == "tanh"
