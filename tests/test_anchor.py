@@ -5,7 +5,7 @@ import os
 import pytest
 import torch
 
-from apc import bp, data
+from apc import bp, data, model
 from apc.anchor import anchor_grad
 from apc.compare import all_ok, compare
 from apc.model import energy_activity_grad, energy_weight_grad, feedforward_state, init_params
@@ -35,6 +35,15 @@ def test_anchor_matches_bp_in_a_deeper_network():
     x, y = batch(d_in=20, classes=5)
     assert all_ok(compare(anchor_grad(params, x, y), bp.grad(params, x, y)))
 
+
+@pytest.mark.parametrize("activation", ["tanh", "softplus"])
+def test_anchor_matches_bp_for_smooth_activations(activation, monkeypatch):
+    """The anchor argument holds for any differentiable activation."""
+    monkeypatch.setattr(model, "ACTIVATION", activation)
+    params = init_params(0, dtype=D)
+    x, y = batch()
+    assert all_ok(compare(anchor_grad(params, x, y), bp.grad(params, x, y)))
+    
 
 def test_other_step_sizes_scale_each_layer_by_step_to_the_power_k():
     """Condition C3: with step s, layer L - k gets s**k times the BP gradient."""

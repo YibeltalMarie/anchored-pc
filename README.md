@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 2: exact PC anchor, checked against backpropagation.
+Step 3: standard PC inference and the convergence checks.
 
 ## References
 

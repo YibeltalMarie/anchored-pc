@@ -36,3 +36,19 @@ def evaluate(params: Params, x: torch.Tensor, y: torch.Tensor) -> dict[str, floa
         "cross_entropy": F.cross_entropy(logits, y).item(),
         "accuracy": (logits.argmax(dim=1) == y).double().mean().item(),
     }
+
+
+
+
+def sgd(params: Params, stream, alpha: float, n_updates: int) -> Params:
+    """Plain SGD on the BP gradient with no clipping. Returns new parameters.
+
+    Used for the second weight snapshot when choosing T (Section 9.2).
+    The stream is anything that gives (x, y) batches through next().
+    """
+    params = [(W.clone(), b.clone()) for W, b in params]
+    for _ in range(n_updates):
+        x, y = next(stream)
+        g = grad(params, x, y)
+        params = [(W - alpha * gW, b - alpha * gb) for (W, b), (gW, gb) in zip(params, g)]
+    return params

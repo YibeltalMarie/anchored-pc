@@ -5,9 +5,10 @@ W_l and bias b_l and predicts the next activity from the one below:
 
     mu_l = f_l(W_l z_{l-1} + b_l)
 
-with ReLU for hidden layers and no activation on the output layer L, whose
-prediction mu_L is the logits. The input z_0 = x is fixed. The hidden
-activities z_1, ..., z_{L-1} are the variables that inference moves.
+with the activation f (ACTIVATION below) on hidden layers and none on the
+output layer L, whose prediction mu_L is the logits. The input z_0 = x is
+fixed. The hidden activities z_1, ..., z_{L-1} are the variables that
+inference moves.
 
 The energy of one image is
 
@@ -26,6 +27,13 @@ import torch
 import torch.nn.functional as F
 
 LAYER_SIZES = (784, 128, 64, 10)
+
+
+# Hidden layer activation. ReLU stalls PC inference at its corner (step 3
+# finding), so the choice is settled on MNIST before it is fixed in the spec.
+# Tests switch it with pytest's monkeypatch.
+ACTIVATION = "relu"
+ACTIVATIONS = {"relu": torch.relu, "tanh": torch.tanh, "softplus": F.softplus}
 
 # [(W_1, b_1), ..., (W_L, b_L)], W_l with shape (out, in), as in torch.nn.Linear.
 Params = list[tuple[torch.Tensor, torch.Tensor]]
@@ -54,7 +62,7 @@ def predict(params: Params, l: int, z_prev: torch.Tensor) -> torch.Tensor:
     """mu_l, the prediction of layer l (1 to L) from the activity below it."""
     W, b = params[l - 1]
     pre = z_prev @ W.T + b
-    return pre if l == len(params) else torch.relu(pre)
+    return pre if l == len(params) else ACTIVATIONS[ACTIVATION](pre)
 
 
 def feedforward_state(params: Params, x: torch.Tensor) -> list[torch.Tensor]:
