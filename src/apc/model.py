@@ -29,10 +29,11 @@ import torch.nn.functional as F
 LAYER_SIZES = (784, 128, 64, 10)
 
 
-# Hidden layer activation. ReLU stalls PC inference at its corner (step 3
-# finding), so the choice is settled on MNIST before it is fixed in the spec.
-# Tests switch it with pytest's monkeypatch.
-ACTIVATION = "relu"
+# Hidden layer activation. tanh was chosen on MNIST in step 3: with ReLU,
+# PC inference stalls at the corner and never meets the Section 9.1
+# criteria (activity ratio about 0.06 at every T), while tanh passes at
+# T = 200. Tests switch it with pytest's monkeypatch.
+ACTIVATION = "tanh"
 ACTIVATIONS = {"relu": torch.relu, "tanh": torch.tanh, "softplus": F.softplus}
 
 # [(W_1, b_1), ..., (W_L, b_L)], W_l with shape (out, in), as in torch.nn.Linear.

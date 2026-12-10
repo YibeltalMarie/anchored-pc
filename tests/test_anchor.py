@@ -36,14 +36,14 @@ def test_anchor_matches_bp_in_a_deeper_network():
     assert all_ok(compare(anchor_grad(params, x, y), bp.grad(params, x, y)))
 
 
-@pytest.mark.parametrize("activation", ["tanh", "softplus"])
-def test_anchor_matches_bp_for_smooth_activations(activation, monkeypatch):
-    """The anchor argument holds for any differentiable activation."""
+@pytest.mark.parametrize("activation", ["relu", "tanh", "softplus"])
+def test_anchor_matches_bp_for_every_activation(activation, monkeypatch):
+    """The anchor argument holds for every activation the model offers."""
     monkeypatch.setattr(model, "ACTIVATION", activation)
     params = init_params(0, dtype=D)
     x, y = batch()
     assert all_ok(compare(anchor_grad(params, x, y), bp.grad(params, x, y)))
-    
+
 
 def test_other_step_sizes_scale_each_layer_by_step_to_the_power_k():
     """Condition C3: with step s, layer L - k gets s**k times the BP gradient."""

@@ -69,8 +69,9 @@ def test_convergence_passes_with_a_long_run_and_fails_with_one_step(monkeypatch)
     assert not short["passed"]
 
 
-def test_relu_inference_stalls_at_the_corner():
+def test_relu_inference_stalls_at_the_corner(monkeypatch):
     """Documents the step 3 finding: with ReLU the activity ratio stays far above 1e-3."""
+    monkeypatch.setattr(model, "ACTIVATION", "relu")
     params = init_params(0, dtype=D)
     x, y = batch()
     assert convergence(params, x, y, T=400)["activity_ratio"] > 1e-2
