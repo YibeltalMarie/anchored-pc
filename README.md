@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 6b: hand written gradients and several seeds trained at once.
+Step 7: calibration of batch size and clipping threshold on BP.
 
 ## References
 
