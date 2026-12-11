@@ -6,7 +6,7 @@ import yaml
 import pytest
 
 from apc import model
-from apc.nudge import NUDGE_LAMBDA
+from apc.nudge import NUDGE_LAMBDAS
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
