@@ -1,0 +1,4 @@
+# Locked by the Section 8 calibration on BP, seeds 0 to 2, alpha 0.3.
+# Evidence: runs/step7_calibration/calibration.json in Google Drive.
+batch_size: 128
+clip_c: 0.9169077032911878
