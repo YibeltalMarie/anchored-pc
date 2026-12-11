@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 6a: training loop with logging, end states and resume.
+Step 6b: hand written gradients for faster inference.
 
 ## References
 

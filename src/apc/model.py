@@ -35,6 +35,13 @@ LAYER_SIZES = (784, 128, 64, 10)
 # T = 200. Tests switch it with pytest's monkeypatch.
 ACTIVATION = "tanh"
 ACTIVATIONS = {"relu": torch.relu, "tanh": torch.tanh, "softplus": F.softplus}
+# Derivatives for the hand written gradients. ReLU uses a > 0, so its slope
+# at exactly zero is 0, the same convention as autograd.
+DERIVATIVES = {
+    "relu": lambda a: (a > 0).to(a.dtype),
+    "tanh": lambda a: 1 - torch.tanh(a) ** 2,
+    "softplus": torch.sigmoid,
+}
 
 # [(W_1, b_1), ..., (W_L, b_L)], W_l with shape (out, in), as in torch.nn.Linear.
 Params = list[tuple[torch.Tensor, torch.Tensor]]
@@ -110,7 +117,7 @@ def _pairs(flat: tuple[torch.Tensor, ...]) -> Params:
     return [(flat[i], flat[i + 1]) for i in range(0, len(flat), 2)]
 
 
-def energy_weight_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
+def energy_weight_grad_autograd(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
                        y: torch.Tensor, lam: float) -> Params:
     """Gradient of the batch average energy with respect to the weights.
 
@@ -125,7 +132,7 @@ def energy_weight_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tenso
 
 
 
-def energy_activity_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
+def energy_activity_grad_autograd(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
                          y: torch.Tensor, lam: float) -> list[torch.Tensor]:
     """Gradient of each image's own energy with respect to its hidden activities.
 
@@ -137,3 +144,59 @@ def energy_activity_grad(params: Params, x: torch.Tensor, hidden: list[torch.Ten
     fixed = [(W.detach(), b.detach()) for W, b in params]
     E = energy_per_image(fixed, x, hidden, y, lam).sum()
     return list(torch.autograd.grad(E, hidden))
+
+
+
+
+# Hand written gradients (step 6b). These are the ones every method uses.
+# The autograd versions above stay as references for the tests.
+
+def _parts(params: Params, x: torch.Tensor, hidden: list[torch.Tensor], y: torch.Tensor):
+    """Inputs to every layer, pre-activations a_l, errors eps_l and softmax(a_L) - y."""
+    zs = [x] + hidden
+    pre = [zs[l - 1] @ W.T + b for l, (W, b) in enumerate(params, start=1)]
+    f = ACTIVATIONS[ACTIVATION]
+    eps = [zs[l] - f(pre[l - 1]) for l in range(1, len(params))]
+    p_minus_y = torch.softmax(pre[-1], dim=1)
+    p_minus_y[torch.arange(len(y), device=y.device), y] -= 1
+    return zs, pre, eps, p_minus_y
+
+
+def energy_activity_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
+                         y: torch.Tensor, lam: float) -> list[torch.Tensor]:
+    """dE/dz_l for each image, written out:
+
+        dE/dz_l     = eps_l - (eps_{l+1} * f'(a_{l+1})) W_{l+1}     lower hidden layers
+        dE/dz_{L-1} = eps_{L-1} + lam (softmax(a_L) - y) W_L         top hidden layer
+    """
+    zs, pre, eps, p_minus_y = _parts(params, x, hidden, y)
+    df = DERIVATIVES[ACTIVATION]
+    L = len(params)
+    out = []
+    for l in range(1, L):
+        if l < L - 1:
+            out.append(eps[l - 1] - (eps[l] * df(pre[l])) @ params[l][0])
+        else:
+            out.append(eps[l - 1] + lam * p_minus_y @ params[L - 1][0])
+    return out
+
+
+def energy_weight_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tensor],
+                       y: torch.Tensor, lam: float) -> Params:
+    """dE/dtheta averaged over the batch, with the activities held fixed:
+
+        dE/dW_l = -(1/B) (eps_l * f'(a_l))^T z_{l-1}     hidden layers
+        dE/dW_L =  (lam/B) (softmax(a_L) - y)^T z_{L-1}   output layer
+
+    and the biases the same with the z factor replaced by a sum over the batch.
+    """
+    zs, pre, eps, p_minus_y = _parts(params, x, hidden, y)
+    df = DERIVATIVES[ACTIVATION]
+    B = x.shape[0]
+    grads = []
+    for l in range(1, len(params)):
+        r = eps[l - 1] * df(pre[l - 1])
+        grads.append((-(r.T @ zs[l - 1]) / B, -r.sum(dim=0) / B))
+    d = lam * p_minus_y / B
+    grads.append((d.T @ zs[-1], d.sum(dim=0)))
+    return grads
