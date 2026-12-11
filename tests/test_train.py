@@ -139,3 +139,20 @@ def test_a_config_for_another_activation_is_refused():
     tr, va = splits()
     with pytest.raises(RuntimeError):
         train(cfg(activation="relu"), tr, va)
+
+
+
+def test_blend_runs_can_log_the_comparison_with_weak_nudge():
+    tr, va = splits()
+    _, log, _ = train(cfg(method="blend", beta=0.5, nudge_diag=True, T_lam=20), tr, va)
+    logged = [r for r in log if "nudge_cos" in r]
+    assert [r["update"] for r in logged] == [r["update"] for r in log if "converged" in r]
+    assert all(-1.0 <= r["nudge_cos"] <= 1.0 + 1e-12 and r["nudge_gap"] >= 0 for r in logged)
+
+
+def test_nudge_diagnostic_is_refused_outside_blend_runs():
+    for bad in (dict(method="nm_bp", beta=0.5, nudge_diag=True, T_lam=20),
+                dict(method="blend", beta=0.5, nudge_diag=True),
+                dict(method="blend", beta=0.0, nudge_diag=True, T_lam=20)):
+        with pytest.raises(ValueError):
+            cfg(**bad)

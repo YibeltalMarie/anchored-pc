@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 8: Stage A, rerunning the reference table under the locked design.
+Step 9: Stage B tuning, learning rate sweep and H1 and H2 selections.
 
 ## References
 

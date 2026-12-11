@@ -138,3 +138,17 @@ def test_run_many_batched_resumes_and_groups(tmp_path):
     assert [r["resumed"] for r in second] == [True, True, False, False]
     assert load_run(tmp_path, "bp_lr0.5_seed2")["batched_with"] == [2]
     assert [r["name"] for r in second] == [c.name for c in mixed]
+
+
+
+
+def test_batched_nudge_diagnostic_equals_the_single_run():
+    tr, va = splits()
+    cfgs = [cfg(seed=s, method="blend", beta=0.5, nudge_diag=True, T_lam=20) for s in SEEDS]
+    for (_, log_b, _), c in zip(train_batched(cfgs, tr, va), cfgs):
+        _, log_s, _ = train(c, tr, va)
+        pairs = [(a, b) for a, b in zip(log_b, log_s) if "nudge_cos" in b]
+        assert pairs and all("nudge_cos" in a for a, _ in pairs)
+        for a, b in pairs:
+            for k in ("nudge_cos", "nudge_norm_ratio", "nudge_gap"):
+                assert a[k] == pytest.approx(b[k], rel=1e-9, abs=1e-12)

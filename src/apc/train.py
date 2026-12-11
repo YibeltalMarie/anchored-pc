@@ -17,7 +17,7 @@ import torch
 from apc import bp, data, model
 from apc.anchor import anchor_grad
 from apc.blend import clip, mix, norm_matched_from_parts, scale
-from apc.diagnostics import norm
+from apc.diagnostics import FLOOR, cosine, norm, relative_difference
 from apc.model import LAYER_SIZES, Params, init_params
 from apc.pc import relax_and_read
 
@@ -44,6 +44,7 @@ class RunConfig:
     eval_every: int = 20
     sizes: tuple[int, ...] = LAYER_SIZES
     activation: str = "tanh"
+    nudge_diag: bool = False  # blend only: compare with weak nudge at lam = beta (Section 15)
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -51,11 +52,16 @@ class RunConfig:
         if self.method in ("blend", "nm_bp"):
             if self.beta is None or not 0.0 <= self.beta <= 1.0 or self.lam is not None:
                 raise ValueError("blend and nm_bp need beta in [0, 1] and no lam")
+            if self.nudge_diag and (self.method != "blend" or self.beta == 0 or not self.T_lam):
+                raise ValueError("nudge_diag needs a blend with beta > 0 and T_lam for lam = beta")
         elif self.method == "nudge":
             if not self.lam or self.lam <= 0 or not self.T_lam or self.beta is not None:
                 raise ValueError("nudge needs lam > 0, T_lam and no beta")
         elif self.beta is not None or self.lam is not None:
             raise ValueError("bp and pc take neither beta nor lam")
+        
+        if self.nudge_diag and self.method != "blend":
+            raise ValueError("nudge_diag applies to blend runs only")
 
     @property
     def name(self) -> str:
@@ -87,6 +93,11 @@ def compute_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Ten
         g_pc, conv = relax_and_read(params, x, y, cfg.T_pc, cfg.eta, 1.0, check)
         if cfg.method == "blend":
             g = mix(g_a, g_pc, cfg.beta)
+            if cfg.nudge_diag and check:
+                G, _ = relax_and_read(params, x, y, cfg.T_lam, cfg.eta, cfg.beta)
+                G = scale(G, 1.0 / cfg.beta)
+                info.update(nudge_cos=cosine(g, G), nudge_norm_ratio=norm(G) / max(norm(g), FLOOR),
+                            nudge_gap=relative_difference(G, g))
         else:
             # Norm matched BP already has the clipped blend's norm (Section 6.5).
             g, info["skipped"] = norm_matched_from_parts(g_a, g_pc, cfg.beta, c)

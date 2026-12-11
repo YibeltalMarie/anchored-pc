@@ -50,6 +50,10 @@ def _flat(g: Params) -> list[torch.Tensor]:
     return [t for pair in g for t in pair]
 
 
+def seed_dot(a: Params, b: Params) -> torch.Tensor:
+    """Dot product of each seed's two gradients, shape (S,), in float64."""
+    return sum((p.double() * q.double()).flatten(1).sum(dim=1) for p, q in zip(_flat(a), _flat(b)))
+
 def seed_scale(g: Params, factor: torch.Tensor) -> Params:
     """Multiply each seed's gradient by its own factor (shape (S,))."""
     out = []
@@ -115,9 +119,17 @@ def seed_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Tensor
         g_pc, conv = seed_relax_and_read(params, x, y, cfg.T_pc, cfg.eta, 1.0, check)
         if cfg.method == "blend":
             g = mix(g_a, g_pc, cfg.beta)
+            if cfg.nudge_diag and check:
+                G, _ = seed_relax_and_read(params, x, y, cfg.T_lam, cfg.eta, cfg.beta, False)
+                G = scale(G, 1.0 / cfg.beta)
+                n_g, n_G = seed_norm(_flat(g)), seed_norm(_flat(G))
+                diff = seed_norm([a - b for a, b in zip(_flat(G), _flat(g))])
+                info.update(nudge_cos=seed_dot(g, G) / (n_g * n_G).clamp_min(FLOOR),
+                            nudge_norm_ratio=n_G / n_g.clamp_min(FLOOR),
+                            nudge_gap=diff / n_g.clamp_min(FLOOR))
         else:
             g, info["skipped"] = seed_norm_matched(g_a, g_pc, cfg.beta, c)
-            c = math.inf
+            
     g, info["grad_norm"], info["clipped"] = seed_clip(g, c)
     if conv is not None:
         info.update(activity_ratio=conv["activity_ratio"], grad_change=conv["grad_change"],
