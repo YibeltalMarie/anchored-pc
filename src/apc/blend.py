@@ -47,16 +47,20 @@ def blend_grad(params: Params, x: torch.Tensor, y: torch.Tensor, beta: float,
     return mix(*blend_parts(params, x, y, T_pc, eta), beta)
 
 
-def norm_matched_bp(params: Params, x: torch.Tensor, y: torch.Tensor, beta: float,
-                    T_pc: int, c: float, eta: float = 0.1) -> tuple[Params, bool]:
-    """g_A rescaled to the norm of clip(g_beta), on the same batch and weights (Section 6.5).
+def norm_matched_from_parts(g_a: Params, g_pc: Params, beta: float,
+                            c: float) -> tuple[Params, bool]:
+    """g_A rescaled to the norm of clip(g_beta) (Section 6.5).
 
     Returns (gradient, skipped). If |g_A| is below FLOOR the step is skipped:
     the gradient is zero and skipped is True, so the caller can log it.
     """
-    g_a, g_pc = blend_parts(params, x, y, T_pc, eta)
     n_a = norm(g_a)
     if n_a < FLOOR:
         return zeros_like(g_a), True
-    target = norm(clip(mix(g_a, g_pc, beta), c))
-    return scale(g_a, target / n_a), False
+    return scale(g_a, norm(clip(mix(g_a, g_pc, beta), c)) / n_a), False
+
+
+def norm_matched_bp(params: Params, x: torch.Tensor, y: torch.Tensor, beta: float,
+                    T_pc: int, c: float, eta: float = 0.1) -> tuple[Params, bool]:
+    """Norm matched BP computed on the same batch and weights as the blend."""
+    return norm_matched_from_parts(*blend_parts(params, x, y, T_pc, eta), beta, c)

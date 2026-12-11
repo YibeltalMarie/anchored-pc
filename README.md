@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 5: anchored blend, clipping, norm matched BP and gradient diagnostics.
+Step 6a: training loop with logging, end states and resume.
 
 ## References
 

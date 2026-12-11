@@ -38,36 +38,29 @@ def relax(params: Params, x: torch.Tensor, y: torch.Tensor, lam: float, eta: flo
     return hidden
 
 
-def pc_grad(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
-            eta: float = 0.1, lam: float = 1.0) -> Params:
-    """Weight gradient of E_lam at the state reached after T steps.
+def relax_and_read(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
+                   eta: float = 0.1, lam: float = 1.0,
+                   check: bool = False) -> tuple[Params, dict | None]:
+    """Relax E_lam for T steps from the feedforward state and read the weight gradient.
 
-    With lam = 1 this is g_PC (Section 6.1). Weak nudge in step 4 calls it
-    with a small lam and divides by lam.
-    """
-    hidden = relax(params, x, y, lam, eta, T)
-    return energy_weight_grad(params, x, hidden, y, lam)
-
-
-def convergence(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
-                eta: float = 0.1, lam: float = 1.0) -> dict:
-    """The two criteria of Section 9.1 on one batch.
-
-    Relax to T and record g(T), then continue from that state to 2T and
-    record g(2T) and dE/dz there. Norms are global over every layer and
-    every image in the batch.
+    With check=True, inference also continues from step T to 2T and the two
+    criteria of Section 9.1 are applied. The gradient returned is always the
+    one at step T, so checking never changes the update. Norms are global
+    over every layer and every image in the batch.
     """
     z0 = feedforward_state(params, x)
-    a0 = global_norm(energy_activity_grad(params, x, z0, y, lam))
+    a0 = global_norm(energy_activity_grad(params, x, z0, y, lam)) if check else 0.0
     zT = relax(params, x, y, lam, eta, T, z0)
-    gT = flatten(energy_weight_grad(params, x, zT, y, lam))
+    g_T = energy_weight_grad(params, x, zT, y, lam)
+    if not check:
+        return g_T, None
     z2T = relax(params, x, y, lam, eta, T, zT)
-    g2T = flatten(energy_weight_grad(params, x, z2T, y, lam))
+    gT, g2T = flatten(g_T), flatten(energy_weight_grad(params, x, z2T, y, lam))
     a2T = global_norm(energy_activity_grad(params, x, z2T, y, lam))
     g2T_norm = global_norm(g2T)
     activity_ratio = a2T / max(a0, FLOOR)
     grad_change = global_norm([a - b for a, b in zip(g2T, gT)]) / max(g2T_norm, FLOOR)
-    return {
+    return g_T, {
         "T": T,
         "activity_ratio": activity_ratio,
         "grad_change": grad_change,
@@ -75,6 +68,21 @@ def convergence(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
         "passed": activity_ratio <= ACTIVITY_TOL and grad_change <= GRAD_TOL,
     }
 
+
+def pc_grad(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
+            eta: float = 0.1, lam: float = 1.0) -> Params:
+    """Weight gradient of E_lam at the state reached after T steps.
+
+    With lam = 1 this is g_PC (Section 6.1). Weak nudge calls it with a
+    small lam and divides by lam.
+    """
+    return relax_and_read(params, x, y, T, eta, lam)[0]
+
+
+def convergence(params: Params, x: torch.Tensor, y: torch.Tensor, T: int,
+                eta: float = 0.1, lam: float = 1.0) -> dict:
+    """The two criteria of Section 9.1 on one batch."""
+    return relax_and_read(params, x, y, T, eta, lam, check=True)[1]
 
 def choose_T(snapshots: list[Params], batches: list[tuple[torch.Tensor, torch.Tensor]],
              eta: float = 0.1, lam: float = 1.0,
