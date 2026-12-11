@@ -129,7 +129,7 @@ def seed_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Tensor
                             nudge_gap=diff / n_g.clamp_min(FLOOR))
         else:
             g, info["skipped"] = seed_norm_matched(g_a, g_pc, cfg.beta, c)
-            
+            c = math.inf
     g, info["grad_norm"], info["clipped"] = seed_clip(g, c)
     if conv is not None:
         info.update(activity_ratio=conv["activity_ratio"], grad_change=conv["grad_change"],
