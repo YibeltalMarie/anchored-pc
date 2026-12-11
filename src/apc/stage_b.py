@@ -58,7 +58,8 @@ def key_of(config: dict) -> str:
 
 def tune(locked: dict, train_split: data.Split, val_split: data.Split, out_dir: str | Path,
          environment: dict, seeds: tuple[int, ...] = TUNING_SEEDS, keys: tuple[str, ...] | None = None,
-         start: float = START_LR, max_levels: int = MAX_LEVELS, **overrides) -> list[dict]:
+         start: float = START_LR, max_levels: int = MAX_LEVELS, save_params: bool = False,
+         **overrides) -> list[dict]:
     """Run the sweep level by level and return every result."""
     alive = list(keys or SPECS)
     results: list[dict] = []
@@ -68,7 +69,8 @@ def tune(locked: dict, train_split: data.Split, val_split: data.Split, out_dir: 
         alpha = learning_rate(level, start)
         print(f"\n=== learning rate {alpha:g}: {len(alive)} methods still running ===")
         cfgs = [make_config(k, alpha, s, locked, **overrides) for k in alive for s in seeds]
-        level_results = run_many_batched(cfgs, train_split, val_split, out_dir, environment)
+        level_results = run_many_batched(cfgs, train_split, val_split, out_dir, environment,
+                                         save_params=save_params)
         results += level_results
         stable = {key_of(r["config"]) for r in level_results if r["status"] == "stable"}
         stopped = [k for k in alive if k not in stable]

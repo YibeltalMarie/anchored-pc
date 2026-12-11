@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 9: Stage B tuning, learning rate sweep and H1 and H2 selections.
+Step 9: Stage B tuning and confirmation, single test evaluation and verdict.
 
 ## References
 

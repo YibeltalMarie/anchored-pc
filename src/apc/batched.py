@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import asdict
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -226,9 +227,11 @@ def train_batched(cfgs: list[RunConfig], train_split: data.Split,
 
 
 def run_many_batched(cfgs: list[RunConfig], train_split: data.Split, val_split: data.Split,
-                     out_dir, environment: dict) -> list[dict]:
+                     out_dir, environment: dict, save_params: bool = False) -> list[dict]:
     """Group configurations that differ only in seed, run each group together,
-    skip finished runs, and save every seed like a single run."""
+    skip finished runs, and save every seed like a single run. With
+    save_params, each run's final weights are also saved as params.pt, written
+    before result.json so a finished run always has its weights."""
     names = [c.name for c in cfgs]
     if len(set(names)) != len(names):
         raise ValueError("two configurations share a run name")
@@ -248,7 +251,12 @@ def run_many_batched(cfgs: list[RunConfig], train_split: data.Split, val_split: 
         if not pending:
             print(f"{label}: {len(group)} seeds already done")
             continue
-        for result, log, _ in train_batched(pending, train_split, val_split):
+        for result, log, params in train_batched(pending, train_split, val_split):
+            if save_params:
+                run_dir = Path(out_dir) / result["name"]
+                run_dir.mkdir(parents=True, exist_ok=True)
+                torch.save([(W.detach().cpu(), b.detach().cpu()) for W, b in params],
+                           run_dir / "params.pt")
             save_run(out_dir, result, log, environment)
             by_name[result["name"]] = {**result, "resumed": False}
         statuses = [by_name[c.name]["status"] for c in group]
