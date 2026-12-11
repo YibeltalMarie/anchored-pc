@@ -1,0 +1,12 @@
+# Inference settings fixed on MNIST by the Section 9.2 rule.
+# Evidence: runs/step3_choose_T.json and runs/step4_weak_nudge.json in Google Drive.
+activation: tanh
+eta: 0.1
+T_pc: 200
+T_nudge:
+  0.01: 200
+  0.1: 200
+  0.25: 200
+  0.5: 200
+  0.75: 200
+  1.0: 200  # equal to T_pc by rule (Section 9.2)

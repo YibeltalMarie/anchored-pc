@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 4: weak nudge PC.
+Step 5: anchored blend, clipping, norm matched BP and gradient diagnostics.
 
 ## References
 
