@@ -1,0 +1,14 @@
+# Locked by the Stage B tuning phase, seeds 0 to 9, validation data (Section 13.1).
+# Evidence: runs/stage_b_tuning/selection.json in Google Drive.
+h1:
+  blend: {key: blend0.75, lr: 2.4}
+  bp: {key: bp, lr: 1.2}
+  pc: {key: pc, lr: 2.4}
+  nudge: {key: nudge0.1, lr: 1.2}
+  nm: {key: nm0.75, lr: 2.4}
+h2:
+  blend: blend0.25
+  bp: bp
+  pc: pc
+  nudge: nudge0.1
+  nm: nm0.25
