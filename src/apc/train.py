@@ -141,9 +141,15 @@ def train(cfg: RunConfig, train_split: data.Split,
     seconds = time.perf_counter() - start
 
     final = None if failed_at else bp.evaluate(params, val_split.x, val_split.y)
+    return summarize(cfg, log, curve, final, failed_at, seconds), log, params
+
+
+def summarize(cfg: RunConfig, log: list[dict], curve: list[dict], final: dict | None,
+              failed_at: int | None, seconds: float) -> dict:
+    """The result record of one run, shared by single and batched training."""
     checks = [r for r in log if "converged" in r]
     n_failed_checks = sum(not r["converged"] for r in checks)
-    result = {
+    return {
         "name": cfg.name,
         "config": asdict(cfg),
         "status": classify(failed_at is not None, final and final["cross_entropy"], cfg.sizes[-1]),
@@ -158,29 +164,37 @@ def train(cfg: RunConfig, train_split: data.Split,
         "seconds": seconds,
         "seconds_per_update": seconds / len(log),
     }
-    return result, log, params
 
+def save_run(out_dir: str | Path, result: dict, log: list[dict], environment: dict) -> None:
+    """Write log.jsonl, then result.json through a temporary file.
 
-def run_and_save(cfg: RunConfig, train_split: data.Split, val_split: data.Split,
-                 out_dir: str | Path, environment: dict) -> dict:
-    """Train and save, or load the saved result if this run already finished.
-
-    result.json is written last, through a temporary file, so a run cut off
-    by a disconnect has no result.json and is simply run again.
+    result.json is written last, so a run cut off by a disconnect has no
+    result.json and is simply run again.
     """
-    run_dir = Path(out_dir) / cfg.name
-    result_path = run_dir / "result.json"
-    if result_path.exists():
-        return {**json.loads(result_path.read_text()), "resumed": True}
+    run_dir = Path(out_dir) / result["name"]
     run_dir.mkdir(parents=True, exist_ok=True)
-    result, log, _ = train(cfg, train_split, val_split)
     result["environment"] = environment
     (run_dir / "log.jsonl").write_text("".join(json.dumps(r) + "\n" for r in log))
     tmp = run_dir / "result.json.tmp"
     tmp.write_text(json.dumps(result, indent=2))
-    tmp.replace(result_path)
-    return {**result, "resumed": False}
+    tmp.replace(run_dir / "result.json")
 
+
+def load_run(out_dir: str | Path, name: str) -> dict | None:
+    """The saved result of a finished run, or None if it has not finished."""
+    path = Path(out_dir) / name / "result.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def run_and_save(cfg: RunConfig, train_split: data.Split, val_split: data.Split,
+                 out_dir: str | Path, environment: dict) -> dict:
+    """Train and save, or load the saved result if this run already finished."""
+    done = load_run(out_dir, cfg.name)
+    if done is not None:
+        return {**done, "resumed": True}
+    result, log, _ = train(cfg, train_split, val_split)
+    save_run(out_dir, result, log, environment)
+    return {**result, "resumed": False}
 
 def run_many(cfgs: list[RunConfig], train_split: data.Split, val_split: data.Split,
              out_dir: str | Path, environment: dict) -> list[dict]:

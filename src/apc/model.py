@@ -69,7 +69,7 @@ def init_params(seed: int, sizes: tuple[int, ...] = LAYER_SIZES,
 def predict(params: Params, l: int, z_prev: torch.Tensor) -> torch.Tensor:
     """mu_l, the prediction of layer l (1 to L) from the activity below it."""
     W, b = params[l - 1]
-    pre = z_prev @ W.T + b
+    pre = z_prev @ W.transpose(-1, -2) + b.unsqueeze(-2)
     return pre if l == len(params) else ACTIVATIONS[ACTIVATION](pre)
 
 
@@ -149,16 +149,19 @@ def energy_activity_grad_autograd(params: Params, x: torch.Tensor, hidden: list[
 
 
 # Hand written gradients (step 6b). These are the ones every method uses.
-# The autograd versions above stay as references for the tests.
+# The autograd versions above stay as references for the tests. They also
+# accept a leading seed dimension (weights (S, out, in), batches (S, B, d)),
+# which batched.py uses to train several seeds at once.
 
 def _parts(params: Params, x: torch.Tensor, hidden: list[torch.Tensor], y: torch.Tensor):
     """Inputs to every layer, pre-activations a_l, errors eps_l and softmax(a_L) - y."""
     zs = [x] + hidden
-    pre = [zs[l - 1] @ W.T + b for l, (W, b) in enumerate(params, start=1)]
+    pre = [zs[l - 1] @ W.transpose(-1, -2) + b.unsqueeze(-2)
+           for l, (W, b) in enumerate(params, start=1)]
     f = ACTIVATIONS[ACTIVATION]
     eps = [zs[l] - f(pre[l - 1]) for l in range(1, len(params))]
-    p_minus_y = torch.softmax(pre[-1], dim=1)
-    p_minus_y[torch.arange(len(y), device=y.device), y] -= 1
+    logits = pre[-1]
+    p_minus_y = torch.softmax(logits, dim=-1) - F.one_hot(y, logits.shape[-1]).to(logits.dtype)
     return zs, pre, eps, p_minus_y
 
 
@@ -192,11 +195,11 @@ def energy_weight_grad(params: Params, x: torch.Tensor, hidden: list[torch.Tenso
     """
     zs, pre, eps, p_minus_y = _parts(params, x, hidden, y)
     df = DERIVATIVES[ACTIVATION]
-    B = x.shape[0]
+    B = x.shape[-2]
     grads = []
     for l in range(1, len(params)):
         r = eps[l - 1] * df(pre[l - 1])
-        grads.append((-(r.T @ zs[l - 1]) / B, -r.sum(dim=0) / B))
+        grads.append((-(r.transpose(-1, -2) @ zs[l - 1]) / B, -r.sum(dim=-2) / B))
     d = lam * p_minus_y / B
-    grads.append((d.T @ zs[-1], d.sum(dim=0)))
+    grads.append((d.transpose(-1, -2) @ zs[-1], d.sum(dim=-2)))
     return grads

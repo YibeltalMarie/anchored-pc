@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 6b: hand written gradients for faster inference.
+Step 6b: hand written gradients and several seeds trained at once.
 
 ## References
 
