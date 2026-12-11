@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 7: calibration of batch size and clipping threshold on BP.
+Step 8: Stage A, rerunning the reference table under the locked design.
 
 ## References
 
