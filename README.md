@@ -24,8 +24,8 @@ None of the eight prespecified tests (lower test loss and higher stable learning
 
 The research specification fixed the design, decision rules and follow ups before each stage ran, and records each result next to its plan. The final report presents the full study in order.
 
-- [Research specification v1.0](docs/Anchored_Predictive_Coding_Research_Specification_v1.0.pdf)
-- [Final report](docs/Anchored_PC_Final_Report.pdf)
+- [Research specification v1.0](https://drive.google.com/file/d/1VD_p6KswUSskWTkbtBJM4_SyMBU2S3VV/view?usp=sharing)
+- [Final report](https://drive.google.com/file/d/1gDlLwkFq9qXpid8dAM_krTagtol0-9EE/view?usp=sharing)
 - [Exploratory follow ups](docs/exploratory_followups.md)
 
 | Path | Contents |
