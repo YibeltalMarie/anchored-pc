@@ -20,7 +20,13 @@ Settings were tuned on seeds 0 to 9 with validation data, locked in `configs/sel
 
 None of the eight prespecified tests (lower test loss and higher stable learning rate, each against four comparators) was significant after Holm correction, so the claim that a blend outperforms the comparators is not supported in this setting. The PC gradient shrinks during training, so a blend behaves like BP with a built in learning rate decay. An exploratory follow up supports this: BP with a linear learning rate decay reached a validation cross entropy of 0.2344, lower than the blend, norm matched BP and constant rate BP. See `docs/exploratory_followups.md`.
 
-## Layout
+## Documents
+
+The research specification fixed the design, decision rules and follow ups before each stage ran, and records each result next to its plan. The final report presents the full study in order.
+
+- [Research specification v1.0](docs/Anchored_Predictive_Coding_Research_Specification_v1.0.pdf)
+- [Final report](docs/Anchored_PC_Final_Report.pdf)
+- [Exploratory follow ups](docs/exploratory_followups.md)
 
 | Path | Contents |
 |---|---|
