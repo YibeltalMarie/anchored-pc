@@ -49,6 +49,8 @@ class RunConfig:
     schedule: str = "constant"  # learning rate schedule (follow up A, Section 20.2)
 
     def __post_init__(self):
+        if self.method not in METHODS:
+            raise ValueError(f"method must be one of {METHODS}")
         if self.schedule not in SCHEDULES:
             raise ValueError(f"schedule must be one of {SCHEDULES}")
         if self.schedule != "constant" and self.method != "bp":
@@ -63,7 +65,6 @@ class RunConfig:
                 raise ValueError("nudge needs lam > 0, T_lam and no beta")
         elif self.beta is not None or self.lam is not None:
             raise ValueError("bp and pc take neither beta nor lam")
-        
         if self.nudge_diag and self.method != "blend":
             raise ValueError("nudge_diag applies to blend runs only")
 
