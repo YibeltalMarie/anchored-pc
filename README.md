@@ -1,29 +1,51 @@
 # Anchored Predictive Coding
 
-This repository tests whether blending an exact predictive coding (PC) gradient, one that equals the backpropagation (BP) gradient, with the standard PC gradient can outperform both on MNIST. The comparison controls for update size, clipping, learning rate and inference convergence.
+This repository tests whether blending an exact predictive coding (PC) gradient, which equals the backpropagation (BP) gradient, with the standard PC gradient can outperform both on MNIST. The comparison controls for update size, clipping, learning rate and inference convergence. Every method was implemented from its definition, with no reference code.
 
 ## Methods
 
-The study compares BP, standard PC, an exact PC anchor whose gradient equals BP, the anchored blend, weak nudge PC, and BP rescaled to the norm of the blend.
+The study compares BP, standard PC, an exact PC anchor whose gradient equals BP, the anchored blend, weak nudge PC, and BP rescaled to the length of the clipped blend (norm matched BP). All methods train a 784, 128, 64, 10 tanh network with plain SGD, batch size 128, global clipping at 0.917 and 200 updates. PC inference uses step size 0.1 and 200 steps.
+
+## Results
+
+Settings were tuned on seeds 0 to 9 with validation data, locked in `configs/selection.yaml`, and confirmed on seeds 10 to 19. The test set was evaluated once.
+
+| Method (locked setting) | Test cross entropy, mean ± sd |
+|---|---|
+| Blend, beta 0.75, rate 2.4 | 0.2772 ± 0.0649 |
+| BP, rate 1.2 | 0.3093 ± 0.0523 |
+| Standard PC, rate 2.4 | 0.2747 ± 0.0350 |
+| Weak nudge, lambda 0.1, rate 1.2 | 0.3180 ± 0.0681 |
+| Norm matched BP, beta 0.75, rate 2.4 | 0.2657 ± 0.0307 |
+
+None of the eight prespecified tests (lower test loss and higher stable learning rate, each against four comparators) was significant after Holm correction, so the claim that a blend outperforms the comparators is not supported in this setting. The PC gradient shrinks during training, so a blend behaves like BP with a built in learning rate decay. An exploratory follow up supports this: BP with a linear learning rate decay reached a validation cross entropy of 0.2344, lower than the blend, norm matched BP and constant rate BP. See `docs/exploratory_followups.md`.
 
 ## Layout
 
-The package code is in `src/apc`, the tests are in `tests`, experiment settings are in `configs`, and the Colab driver is in `notebooks/colab_driver.ipynb`.
+| Path | Contents |
+|---|---|
+| `src/apc` | Methods, training, tuning, confirmation, statistics and follow ups |
+| `tests` | Test suite; the notebook runs it before every experiment and stops on any failure |
+| `configs` | Locked settings: inference, calibration and Stage B selection |
+| `notebooks/colab_driver.ipynb` | Colab driver for every stage, in order |
+| `docs` | Registered exploratory follow ups and their results |
 
-## Running in Colab
+## Running
 
-Open `notebooks/colab_driver.ipynb` in Google Colab with a GPU runtime and run the cells in order. Results are written to Google Drive.
+Open `notebooks/colab_driver.ipynb` in Google Colab and run the cells in order. A GPU runtime is much faster, but every stage also runs on CPU. Results are written to Google Drive, and finished runs are skipped when a cell runs again.
 
-## Running the tests
+To run the tests locally:
 
 ```
 pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-## Status
+## Reproducibility
 
-Main study complete. Exploratory follow ups (docs/exploratory_followups.md): BP with learning rate decay, and per layer norm matched BP.
+Seeds, the data split, initial weights and batch order are fixed, and deterministic kernels are enabled. Each run saves its configuration, log, result and environment record (device and software versions). Version 1.0 is tagged `v1.0`.
+
+
 
 ## References
 
