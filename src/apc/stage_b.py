@@ -31,13 +31,20 @@ SPECS.update({f"nudge{l:g}": dict(method="nudge", lam=l) for l in COMPARATOR_LAM
 SPECS.update({f"blend{b:g}": dict(method="blend", beta=b, nudge_diag=True) for b in BETAS})
 SPECS.update({f"nm{b:g}": dict(method="nm_bp", beta=b) for b in BETAS})
 
+# Exploratory follow ups (Section 20.2), kept apart so the Stage B sweep is unchanged.
+FOLLOWUP_SPECS = {
+    "bp_linear": dict(method="bp", schedule="linear"),
+    "bp_cosine": dict(method="bp", schedule="cosine"),
+    "nml0.75": dict(method="nm_layer", beta=0.75),
+}
+ALL_SPECS = {**SPECS, **FOLLOWUP_SPECS}
 
 def learning_rate(level: int, start: float = START_LR) -> float:
     return start * 2 ** level
 
 
 def make_config(key: str, alpha: float, seed: int, locked: dict, **overrides) -> RunConfig:
-    spec = dict(SPECS[key])
+    spec = dict(ALL_SPECS[key])
     common = {k: locked[k] for k in ("activation", "eta", "T_pc", "batch_size", "clip_c")}
     if spec["method"] == "nudge":
         spec["T_lam"] = locked["T_nudge"][spec["lam"]]
@@ -49,8 +56,13 @@ def make_config(key: str, alpha: float, seed: int, locked: dict, **overrides) ->
 def key_of(config: dict) -> str:
     """The SPECS key a saved run belongs to."""
     m = config["method"]
-    if m in ("bp", "pc"):
+    if m == "bp":
+        schedule = config.get("schedule", "constant")
+        return "bp" if schedule == "constant" else f"bp_{schedule}"
+    if m == "pc":
         return m
+    if m == "nm_layer":
+        return f"nml{config['beta']:g}"
     if m == "nudge":
         return f"nudge{config['lam']:g}"
     return f"{'blend' if m == 'blend' else 'nm'}{config['beta']:g}"

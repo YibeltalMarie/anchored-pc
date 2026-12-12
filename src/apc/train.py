@@ -16,12 +16,13 @@ import torch
 
 from apc import bp, data, model
 from apc.anchor import anchor_grad
-from apc.blend import clip, mix, norm_matched_from_parts, scale
+from apc.blend import clip, mix, norm_matched_from_parts, norm_matched_layer_from_parts, scale
 from apc.diagnostics import FLOOR, cosine, norm, relative_difference
 from apc.model import LAYER_SIZES, Params, init_params
 from apc.pc import relax_and_read
 
-METHODS = ("bp", "pc", "nudge", "blend", "nm_bp")
+METHODS = ("bp", "pc", "nudge", "blend", "nm_bp", "nm_layer")
+SCHEDULES = ("constant", "linear", "cosine")
 FLAG_FRACTION = 0.05  # Section 9.2: runs with more failed checks than this are flagged
 
 
@@ -45,13 +46,16 @@ class RunConfig:
     sizes: tuple[int, ...] = LAYER_SIZES
     activation: str = "tanh"
     nudge_diag: bool = False  # blend only: compare with weak nudge at lam = beta (Section 15)
+    schedule: str = "constant"  # learning rate schedule (follow up A, Section 20.2)
 
     def __post_init__(self):
-        if self.method not in METHODS:
-            raise ValueError(f"method must be one of {METHODS}")
-        if self.method in ("blend", "nm_bp"):
+        if self.schedule not in SCHEDULES:
+            raise ValueError(f"schedule must be one of {SCHEDULES}")
+        if self.schedule != "constant" and self.method != "bp":
+            raise ValueError("learning rate schedules are registered for bp only")
+        if self.method in ("blend", "nm_bp", "nm_layer"):
             if self.beta is None or not 0.0 <= self.beta <= 1.0 or self.lam is not None:
-                raise ValueError("blend and nm_bp need beta in [0, 1] and no lam")
+                raise ValueError("blend, nm_bp and nm_layer need beta in [0, 1] and no lam")
             if self.nudge_diag and (self.method != "blend" or self.beta == 0 or not self.T_lam):
                 raise ValueError("nudge_diag needs a blend with beta > 0 and T_lam for lam = beta")
         elif self.method == "nudge":
@@ -67,6 +71,8 @@ class RunConfig:
     def name(self) -> str:
         """Method, beta or lambda, learning rate and seed (Section 16)."""
         parts = [self.method]
+        if self.schedule != "constant":
+            parts.append(self.schedule)
         if self.beta is not None:
             parts.append(f"beta{self.beta:g}")
         if self.lam is not None:
@@ -74,6 +80,14 @@ class RunConfig:
         parts += [f"lr{self.alpha:g}", f"seed{self.seed}"]
         return "_".join(parts)
 
+
+def lr_at(cfg: RunConfig, t: int) -> float:
+    """The learning rate at update t = 1, ..., n (Section 20.2, follow up A)."""
+    if cfg.schedule == "linear":
+        return cfg.alpha * (1 - (t - 1) / cfg.n_updates)
+    if cfg.schedule == "cosine":
+        return cfg.alpha * 0.5 * (1 + math.cos(math.pi * (t - 1) / cfg.n_updates))
+    return cfg.alpha
 
 def compute_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Tensor,
                    check: bool = False) -> tuple[Params, dict]:
@@ -98,9 +112,13 @@ def compute_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Ten
                 G = scale(G, 1.0 / cfg.beta)
                 info.update(nudge_cos=cosine(g, G), nudge_norm_ratio=norm(G) / max(norm(g), FLOOR),
                             nudge_gap=relative_difference(G, g))
-        else:
+        elif cfg.method == "nm_bp":
             # Norm matched BP already has the clipped blend's norm (Section 6.5).
             g, info["skipped"] = norm_matched_from_parts(g_a, g_pc, cfg.beta, c)
+            c = math.inf
+        else:
+            # Per layer norm matching (Section 20.2, follow up B).
+            g, info["skipped"] = norm_matched_layer_from_parts(g_a, g_pc, cfg.beta, c)
             c = math.inf
     info["grad_norm"] = norm(g)
     info["clipped"] = info["grad_norm"] > c
@@ -141,8 +159,8 @@ def train(cfg: RunConfig, train_split: data.Split,
         check = cfg.method != "bp" and (t == 1 or t % cfg.check_every == 0)
         batch_loss = bp.loss(params, x, y).item()
         g, info = compute_update(cfg, params, x, y, check)
-        params = [(W - cfg.alpha * gW, b - cfg.alpha * gb)
-                  for (W, b), (gW, gb) in zip(params, g)]
+        a = lr_at(cfg, t)
+        params = [(W - a * gW, b - a * gb) for (W, b), (gW, gb) in zip(params, g)]
         log.append({"update": t, "batch_loss": batch_loss, **info})
         if not (math.isfinite(batch_loss) and math.isfinite(info["grad_norm"]) and _finite(params)):
             failed_at = t

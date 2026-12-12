@@ -60,6 +60,25 @@ def norm_matched_from_parts(g_a: Params, g_pc: Params, beta: float,
     return scale(g_a, norm(clip(mix(g_a, g_pc, beta), c)) / n_a), False
 
 
+def norm_matched_layer_from_parts(g_a: Params, g_pc: Params, beta: float,
+                                  c: float) -> tuple[Params, bool]:
+    """Each layer of g_A rescaled to that layer's norm in clip(g_beta) (Section 20.2, B).
+
+    A layer's weights and bias are taken together. A layer whose BP gradient
+    is below FLOOR gets zero. skipped is True when the whole BP gradient is.
+    """
+    target = clip(mix(g_a, g_pc, beta), c)
+    out = []
+    for (Wa, ba), (Wt, bt) in zip(g_a, target):
+        n_a = norm([(Wa, ba)])
+        if n_a < FLOOR:
+            out.append((torch.zeros_like(Wa), torch.zeros_like(ba)))
+        else:
+            s = norm([(Wt, bt)]) / n_a
+            out.append((s * Wa, s * ba))
+    return out, norm(g_a) < FLOOR
+
+    
 def norm_matched_bp(params: Params, x: torch.Tensor, y: torch.Tensor, beta: float,
                     T_pc: int, c: float, eta: float = 0.1) -> tuple[Params, bool]:
     """Norm matched BP computed on the same batch and weights as the blend."""

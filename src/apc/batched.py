@@ -29,7 +29,7 @@ from apc.bp import forward
 from apc.diagnostics import FLOOR
 from apc.model import Params, energy_activity_grad, energy_weight_grad, feedforward_state, init_params
 from apc.pc import ACTIVITY_TOL, GRAD_TOL, relax
-from apc.train import RunConfig, load_run, save_run, summarize
+from apc.train import RunConfig, load_run, lr_at, save_run, summarize
 
 
 def stack(param_list: list[Params]) -> Params:
@@ -82,6 +82,18 @@ def seed_norm_matched(g_a: Params, g_pc: Params, beta: float,
     return seed_scale(g_a, factor), skipped
 
 
+def seed_norm_matched_layer(g_a: Params, g_pc: Params, beta: float,
+                            c: float) -> tuple[Params, torch.Tensor]:
+    """Per layer norm matching for each seed (Section 20.2, B). Returns (gradient, skipped mask)."""
+    target = seed_clip(mix(g_a, g_pc, beta), c)[0]
+    out = []
+    for (Wa, ba), (Wt, bt) in zip(g_a, target):
+        n_a = seed_norm([Wa, ba])
+        factor = torch.where(n_a < FLOOR, torch.zeros_like(n_a), seed_norm([Wt, bt]) / n_a.clamp_min(FLOOR))
+        out += seed_scale([(Wa, ba)], factor)
+    return out, seed_norm(_flat(g_a)) < FLOOR
+
+
 def seed_relax_and_read(params: Params, x: torch.Tensor, y: torch.Tensor, T: int, eta: float,
                         lam: float, check: bool) -> tuple[Params, dict | None]:
     """pc.relax_and_read with every norm and ratio kept per seed."""
@@ -128,8 +140,11 @@ def seed_update(cfg: RunConfig, params: Params, x: torch.Tensor, y: torch.Tensor
                 info.update(nudge_cos=seed_dot(g, G) / (n_g * n_G).clamp_min(FLOOR),
                             nudge_norm_ratio=n_G / n_g.clamp_min(FLOOR),
                             nudge_gap=diff / n_g.clamp_min(FLOOR))
-        else:
+        elif cfg.method == "nm_bp":
             g, info["skipped"] = seed_norm_matched(g_a, g_pc, cfg.beta, c)
+            c = math.inf
+        else:
+            g, info["skipped"] = seed_norm_matched_layer(g_a, g_pc, cfg.beta, c)
             c = math.inf
     g, info["grad_norm"], info["clipped"] = seed_clip(g, c)
     if conv is not None:
@@ -197,8 +212,8 @@ def train_batched(cfgs: list[RunConfig], train_split: data.Split,
         check = base.method != "bp" and (t == 1 or t % base.check_every == 0)
         loss = _seed_loss(params, x, y)
         g, info = seed_update(base, params, x, y, check)
-        params = [(W - base.alpha * gW, b - base.alpha * gb)
-                  for (W, b), (gW, gb) in zip(params, g)]
+        a = lr_at(base, t)
+        params = [(W - a * gW, b - a * gb) for (W, b), (gW, gb) in zip(params, g)]
         finite = _seed_finite(params) & torch.isfinite(loss) & torch.isfinite(info["grad_norm"])
         loss_l, finite_l = loss.tolist(), finite.tolist()
         info_l = {k: v.tolist() for k, v in info.items()}

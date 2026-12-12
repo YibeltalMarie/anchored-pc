@@ -23,7 +23,7 @@ python -m pytest -q
 
 ## Status
 
-Step 9: Stage B tuning and confirmation, single test evaluation and verdict.
+Main study complete. Exploratory follow ups (docs/exploratory_followups.md): BP with learning rate decay, and per layer norm matched BP.
 
 ## References
 

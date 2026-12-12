@@ -35,6 +35,20 @@ def paired_t_less(diffs: list[float]) -> dict:
     return {"n": n, "mean": mean, "sd": sd, "p": p, "ci95": [mean - half, mean + half]}
 
 
+def paired_t_two_sided(diffs: list[float]) -> dict:
+    """Two sided paired t test of a zero mean difference, with a 95% interval
+    (used by the exploratory follow ups of Section 20.2)."""
+    n = len(diffs)
+    mean = statistics.mean(diffs)
+    sd = statistics.stdev(diffs) if n > 1 else 0.0
+    if sd == 0.0:
+        return {"n": n, "mean": mean, "sd": sd, "p": 1.0 if mean == 0 else 0.0, "ci95": [mean, mean]}
+    se = sd / math.sqrt(n)
+    p = float(2 * sps.t.sf(abs(mean) / se, n - 1))
+    half = float(sps.t.ppf(0.975, n - 1)) * se
+    return {"n": n, "mean": mean, "sd": sd, "p": p, "ci95": [mean - half, mean + half]}
+
+
 def wilcoxon_greater(diffs: list[float]) -> dict:
     """One sided Wilcoxon signed rank test that the differences tend to be above zero.
 
